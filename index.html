@@ -1,1 +1,43 @@
-PLACEHOLDER
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>象棋</title>
+<style>
+  :root {
+    --bg: #eceae4;
+    --ink: #22251f;
+    --muted: #6b6e64;
+    --panel: #f6f4ee;
+    --line: #cfcbbf;
+    --accent: #2f5d50;
+    color-scheme: light dark;
+  }
+</style>
+</head>
+<body class="pre-game">
+<section id="welcome" class="entry-screen" aria-labelledby="welcomeTitle">
+  <div class="entry-tools" style="justify-content:flex-end">
+    <select id="langSelect" aria-label="Language">
+      <option value="zh">繁體中文</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+  <div class="entry-card">
+    <h1 class="entry-title" id="welcomeTitle">象棋</h1>
+    <p class="entry-sub" id="welcomeSubtitle">與電腦對弈，或與朋友面對面下一盤棋。</p>
+    <div class="entry-actions" style="margin-top:20px">
+      <button id="launchBtn" class="primary">開始遊戲</button>
+    </div>
+  </div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  window.__XQ_MARK = 'full-file-marker';
+})();
+</script>
+</body>
+</html>
