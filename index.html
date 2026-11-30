@@ -14,6 +14,388 @@
     --accent: #2f5d50;
     color-scheme: light dark;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171a17;
+      --ink: #e9e6dc;
+      --muted: #9a9d92;
+      --panel: #202420;
+      --line: #394038;
+      --accent: #7fb5a3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "Noto Serif CJK TC", "Songti SC", Georgia, serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 10px calc(16px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  header {
+    width: 100%;
+
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  h1 { font-size: 1.5rem; margin: 0; font-weight: 700; letter-spacing: .08em; }
+  h1 small { font-size: .8rem; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  select, button {
+    font: inherit;
+    font-size: .95rem;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    min-height: 40px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (prefers-color-scheme: dark) { button.primary { color: #10150f; } }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opts { width: 100%;  display: flex; gap: 8px; flex-wrap: wrap; }
+  .opts select { flex: 1 1 120px; }
+  .status {
+    width: 100%;
+
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  .side { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid transparent; }
+  .side.active { border-color: var(--accent); background: var(--panel); }
+  .side.right { justify-content: flex-end; text-align: right; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  .dot.r { background: radial-gradient(circle at 35% 30%, #e2907a, #a02b20 78%); }
+  .dot.b { background: radial-gradient(circle at 35% 30%, #5a5a5a, #0c0c0c 70%); }
+  .side b { display: block; font-size: .95rem; }
+  .side span { font-size: .78rem; color: var(--muted); }
+  .msg { text-align: center; font-size: .9rem; color: var(--muted); min-width: 92px; }
+  #wrap { width: 100%;  }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; touch-action: manipulation; box-shadow: 0 2px 0 rgba(0,0,0,.18), 0 12px 24px -12px rgba(0,0,0,.35); }
+  .controls { width: 100%;  display: flex; gap: 8px; flex-wrap: wrap; }
+  .controls button { flex: 1 1 auto; }
+  .result {
+    width: 100%;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; font-size: .95rem; line-height: 1.55; display: none;
+  }
+  .result.show { display: block; }
+  .ai-analysis { width:100%; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .ai-analysis-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .ai-analysis-head strong { display:block; font-size:1rem; }
+  .ai-analysis-head p, .analysis-disclaimer { margin:4px 0 0; color:var(--muted); font-size:.82rem; line-height:1.5; }
+  .analysis-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .analysis-actions button { min-height:36px; padding:6px 9px; font-size:.86rem; }
+  .analysis-summary { margin:10px 0 6px; font-size:.92rem; font-variant-numeric:tabular-nums; }
+  .analysis-tree-hint { margin:3px 0 6px; color:var(--muted); font-size:.78rem; line-height:1.4; }
+  .analysis-moves { margin:6px 0 0; padding-left:1.6rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:6px; }
+  .analysis-moves li { padding-left:2px; }
+  .analysis-moves button { display:flex; flex-direction:column; align-items:stretch; justify-content:center; width:100%; gap:3px; min-height:42px; padding:6px 8px; font-size:.88rem; text-align:left; }
+  .analysis-move-head { display:flex; justify-content:space-between; gap:8px; }
+  .analysis-pv { display:block; color:var(--muted); font-size:.76rem; line-height:1.35; overflow-wrap:anywhere; }
+  .analysis-moves button[aria-pressed="true"] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,var(--panel)); }
+  .analysis-disclaimer { margin-top:8px; }
+  .analysis-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:9px; }
+  .analysis-tools label { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:.84rem; }
+  .analysis-tools select { min-height:34px; padding:4px 8px; font-size:.86rem; }
+  .analysis-progress { color:var(--muted); font-size:.84rem; margin:8px 0 0; min-height:1.2em; }
+  .analysis-chart-wrap { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; }
+  #analysisChart { display:block; width:100%; height:150px; touch-action:pan-y; }
+  .analysis-chart-label { color:var(--muted); font-size:.8rem; }
+  .game-analysis-list { margin:8px 0 0; padding-left:2rem; max-height:260px; overflow:auto; }
+  .game-analysis-list li { margin:3px 0; }
+  .game-analysis-list button { width:100%; text-align:left; min-height:34px; padding:5px 8px; font-size:.84rem; }
+  .game-analysis-list button[aria-pressed="true"] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,var(--panel)); }
+  details { width: 100%;  font-size: .88rem; color: var(--muted); line-height: 1.6; }
+  summary { cursor: pointer; padding: 6px 0; }
+  details p { margin: 4px 0; }
+
+  header { max-width: 700px; }
+  canvas { -webkit-tap-highlight-color: transparent; user-select: none; }
+  .layout { width: 100%; max-width: 700px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  @media (min-width: 900px) {
+    header { max-width: 1120px; }
+    h1 { font-size: 1.8rem; }
+    .layout {
+      max-width: 1120px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      grid-template-rows: auto auto auto auto auto 1fr;
+      grid-template-areas: "wrap opts" "wrap status" "wrap controls" "wrap result" "wrap analysis" "wrap details";
+      column-gap: 24px; row-gap: 12px; align-items: start;
+    }
+    #wrap { grid-area: wrap; width: 100%; max-width: calc(100vh - 110px); min-width: 360px; justify-self: start; }
+    .opts { grid-area: opts; }
+    .opts select { flex: 1 1 140px; }
+    .status { grid-area: status; grid-template-columns: 1fr 1fr; }
+    .status .msg { grid-column: 1 / -1; order: -1; font-size: 1rem; padding: 4px 0; }
+    .controls { grid-area: controls; }
+    .result { grid-area: result; }
+    .ai-analysis { grid-area: analysis; }
+    details { grid-area: details; }
+    select, button { font-size: 1rem; }
+  }
+
+  .face { display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  body.face-on .face { display: flex; }
+  .face.top { transform: rotate(180deg); }
+  .face.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .fp-info { display: flex; align-items: center; gap: 8px; min-width: 96px; }
+  .fp-info b { display: block; font-size: 1rem; }
+  .fp-cap { display: block; font-size: .78rem; color: var(--muted); }
+  .fp-msg { flex: 1 1 140px; text-align: center; font-size: 1rem; color: var(--muted); }
+  .face.active .fp-msg { color: var(--ink); font-weight: 700; }
+  .fp-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fp-btns button { min-height: 44px; padding: 8px 12px; }
+  .fp-result { flex-basis: 100%; text-align: center; display: none; line-height: 1.5; }
+  .fp-result.show { display: block; }
+  body.face-on:not(.show-opts) .opts,
+  body.face-on .status, body.face-on .controls, body.face-on .result, body.face-on .ai-analysis, body.face-on details { display: none; }
+  body.face-on .layout { display: flex; flex-direction: column; width: 100%; max-width: max(440px, calc(100vh - 250px)); margin: 0 auto; }
+  body.face-on #wrap { max-width: none; min-width: 0; }
+
+  #fx { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: none; }
+  #fx.show { display: block; }
+  #fxc { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #fx .banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; width: max-content; max-width: 90vw; }
+  #fx .banner.rot { display: none; }
+  body.face-on #fx .banner.main { top: 62%; }
+  body.face-on #fx .banner.rot { display: block; top: 38%; transform: translate(-50%, -50%) rotate(180deg); }
+  .bin { background: var(--panel); border: 2px solid var(--accent); border-radius: 16px; padding: 18px 34px; text-align: center; box-shadow: 0 18px 50px -12px rgba(0,0,0,.45); animation: pop .6s cubic-bezier(.2,1.4,.4,1) both; }
+  .bt { font-size: clamp(1.8rem, 7vw, 3rem); font-weight: 700; letter-spacing: .1em; }
+  .bs { margin-top: 6px; color: var(--muted); font-size: 1rem; }
+  @keyframes pop { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .bin { animation: none; } }
+
+  .chk { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); min-height: 32px; }
+  .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+  /* Smooth entrance transitions between the welcome, rules, game and result screens. */
+  @keyframes page-enter {
+    from { opacity: 0; transform: translateY(14px) scale(.99); filter: blur(2px); }
+    to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  }
+  body.pre-game:not(.show-rules) #welcome,
+  body.show-rules #rulesScreen,
+  body:not(.pre-game):not(.show-game-end) > header,
+  body:not(.pre-game):not(.show-game-end) > .layout,
+  body.show-game-end #gameEndScreen {
+    animation: page-enter .38s cubic-bezier(.2,.75,.25,1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body.pre-game:not(.show-rules) #welcome,
+    body.show-rules #rulesScreen,
+    body:not(.pre-game):not(.show-game-end) > header,
+    body:not(.pre-game):not(.show-game-end) > .layout,
+    body.show-game-end #gameEndScreen { animation: none; }
+  }
+
+  /* Different motion styles for in-game panels and expandable content. */
+  @keyframes welcome-open {
+    from { opacity:0; transform:translateY(18px) scale(.975); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes rules-open {
+    from { opacity:0; transform:translateX(-24px); }
+    to { opacity:1; transform:translateX(0); }
+  }
+  @keyframes game-layout-open {
+    from { opacity:0; transform:translateY(10px) scale(.992); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes header-drop-in {
+    from { opacity:0; transform:translateY(-10px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+  @keyframes result-screen-open {
+    from { opacity:0; transform:translateY(26px) scale(.98); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes options-drawer-open {
+    from { opacity:0; transform:translateY(-12px); clip-path:inset(0 0 100% 0); }
+    to { opacity:1; transform:translateY(0); clip-path:inset(0 0 0 0); }
+  }
+  @keyframes face-panel-open {
+    from { opacity:0; transform:translateY(12px) scale(.98); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes overlay-fade-in {
+    from { opacity:0; }
+    to { opacity:1; }
+  }
+  @keyframes overlay-fade-out {
+    from { opacity:1; }
+    to { opacity:0; }
+  }
+  @keyframes modal-card-open {
+    from { opacity:0; transform:translateY(24px) scale(.94); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes modal-card-close {
+    from { opacity:1; transform:translateY(0) scale(1); }
+    to { opacity:0; transform:translateY(12px) scale(.97); }
+  }
+  @keyframes guide-dialog-open {
+    0% { opacity:0; transform:translateY(22px) scale(.94); }
+    70% { opacity:1; transform:translateY(-3px) scale(1.008); }
+    100% { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes guide-step-swap {
+    from { opacity:.25; transform:translateX(14px); }
+    to { opacity:1; transform:translateX(0); }
+  }
+  @keyframes result-reveal {
+    from { opacity:0; transform:translateY(10px) scale(.985); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes content-item-enter {
+    from { opacity:0; transform:translateY(7px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+  @keyframes detail-content-open {
+    from { opacity:0; transform:translateY(-5px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+
+  body.pre-game:not(.show-rules) #welcome { animation:welcome-open .42s cubic-bezier(.2,.8,.2,1) both; }
+  body.show-rules #rulesScreen { animation:rules-open .34s cubic-bezier(.2,.7,.2,1) both; }
+  body:not(.pre-game):not(.show-game-end) > header { animation:header-drop-in .3s ease-out both; }
+  body:not(.pre-game):not(.show-game-end) > .layout { animation:game-layout-open .36s ease-out both; }
+  body.show-game-end #gameEndScreen { animation:result-screen-open .44s cubic-bezier(.2,.8,.2,1) both; }
+  body.face-on.show-opts .opts { animation:options-drawer-open .3s ease-out both; transform-origin:top; }
+  body.face-on .face { animation:face-panel-open .32s ease-out both; }
+  body.face-on .face.active { transition:border-color .2s ease, box-shadow .2s ease, background-color .2s ease; }
+  .guide-backdrop:not([hidden]) { animation:overlay-fade-in .22s ease-out both; }
+  .guide-backdrop:not([hidden]) .guide-dialog { animation:guide-dialog-open .38s cubic-bezier(.2,.85,.25,1) both; }
+  .guide-backdrop.guide-closing { animation:overlay-fade-out .22s ease-in both; pointer-events:none; }
+  .guide-backdrop.guide-closing .guide-dialog { animation:modal-card-close .2s ease-in both; }
+  .guide-dialog.guide-step-change #guideTitle,
+  .guide-dialog.guide-step-change #guideText { animation:guide-step-swap .24s ease-out both; }
+  .result.show { animation:result-reveal .28s ease-out both; }
+  .analysis-moves li, .game-analysis-list li {
+    animation:content-item-enter .24s ease-out both;
+  }
+  .analysis-moves li:nth-child(2), .game-analysis-list li:nth-child(2) { animation-delay:.025s; }
+  .analysis-moves li:nth-child(3), .game-analysis-list li:nth-child(3) { animation-delay:.05s; }
+  .analysis-moves li:nth-child(4), .game-analysis-list li:nth-child(4) { animation-delay:.075s; }
+  .analysis-moves li:nth-child(5), .game-analysis-list li:nth-child(5) { animation-delay:.1s; }
+  .analysis-moves li:nth-child(n+6), .game-analysis-list li:nth-child(n+6) { animation-delay:.12s; }
+  details[open] > p { animation:detail-content-open .25s ease-out both; }
+  details[open] > p:nth-of-type(2) { animation-delay:.035s; }
+  details[open] > p:nth-of-type(n+3) { animation-delay:.07s; }
+  button:not(:disabled) {
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
+  }
+  button:not(:disabled):active { transform:scale(.97); }
+  button:focus-visible { transition:outline-offset .15s ease; }
+
+  @media (prefers-reduced-motion: reduce) {
+    body.pre-game:not(.show-rules) #welcome,
+    body.show-rules #rulesScreen,
+    body:not(.pre-game):not(.show-game-end) > header,
+    body:not(.pre-game):not(.show-game-end) > .layout,
+    body.show-game-end #gameEndScreen,
+    body.face-on.show-opts .opts,
+    body.face-on .face,
+    .guide-backdrop:not([hidden]),
+    .guide-backdrop:not([hidden]) .guide-dialog,
+    .guide-backdrop.guide-closing,
+    .guide-backdrop.guide-closing .guide-dialog,
+    .guide-dialog.guide-step-change #guideTitle,
+    .guide-dialog.guide-step-change #guideText,
+    .result.show,
+    .analysis-moves li, .game-analysis-list li,
+    details[open] > p { animation:none !important; }
+    button:not(:disabled), .face.active { transition:none !important; }
+  }
+
+  /* Welcome, rules screens */
+  body.pre-game > header, body.pre-game > .layout { display:none; }
+  body.pre-game:not(.show-rules) #welcome { display:flex; }
+  #rulesScreen { display:none; }
+  body.pre-game #rulesScreen { display:none; }
+  body.show-rules #rulesScreen { display:block !important; }
+  body.show-rules { overflow-y:auto; }
+  body.show-rules #welcome { display:none; }
+  body.show-rules #rulesScreen { display:block; }
+  .entry-screen { width:min(100%, 760px); margin:0 auto; padding:clamp(18px,4vw,34px); }
+  #welcome { min-height:calc(100vh - 24px); display:none; flex-direction:column; justify-content:center; gap:18px; }
+  .entry-card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:clamp(18px,4vw,30px); box-shadow:0 12px 32px -24px rgba(0,0,0,.4); }
+  .entry-title { font-size:clamp(2rem,7vw,3.3rem); margin:0; letter-spacing:.1em; }
+  .entry-sub { color:var(--muted); margin:0; font-size:1.05rem; line-height:1.7; }
+  .entry-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .entry-actions button { min-width:150px; }
+  .entry-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .entry-tools select { min-width:130px; }
+  #rulesScreen .rule-list { line-height:1.75; padding-left:1.4rem; }
+  #rulesScreen .rule-list li { margin:8px 0; }
+  .top-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .top-tools select { min-width:92px; }
+  @media (max-width:520px) {
+    .top-tools { gap:5px; }
+    .top-tools select, .top-tools button { padding:7px 8px; font-size:.86rem; }
+  }
+  .game-clock { display:inline-flex; align-items:center; gap:6px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); font-size:.9rem; white-space:nowrap; }
+  .game-clock strong { font-variant-numeric:tabular-nums; letter-spacing:.04em; }
+
+  .game-end-screen { min-height:calc(100vh - 24px); display:none; flex-direction:column; justify-content:center; gap:16px; }
+  body.show-game-end > header, body.show-game-end > .layout { display:none; }
+  body.show-game-end #gameEndScreen { display:flex; }
+  .game-end-card { width:100%; }
+  .game-end-card h1 { margin:0 0 8px; font-size:clamp(1.8rem,6vw,2.6rem); }
+  .game-end-subtitle { margin:0; color:var(--muted); line-height:1.6; }
+  .game-end-summary { margin-top:16px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; line-height:1.7; }
+  .game-end-summary p { margin:4px 0; }
+  .game-end-summary .end-margin { font-size:1.1rem; font-weight:700; }
+  .end-chart-wrap { position:relative; width:100%; height:clamp(230px,42vh,360px); margin:18px 0 8px; }
+  #endScoreChart { display:block; width:100%; height:100%; }
+  .end-chart-note,.end-restart-note { color:var(--muted); font-size:.88rem; line-height:1.5; }
+  .end-restart-note { min-height:1.2em; margin:8px 0 0; }
+  .game-end-actions { margin-top:16px; }
+  @media (max-width:480px) {
+    .game-end-screen { padding:12px 8px; justify-content:flex-start; }
+    .game-end-card { padding:18px; }
+    .end-chart-wrap { height:250px; }
+    .game-end-actions button { flex:1 1 100%; }
+  }
+
+  /* First-play guide */
+  .guide-backdrop[hidden] { display:none !important; }
+  .guide-backdrop {
+    position:fixed; inset:0; z-index:10000; display:grid; place-items:center;
+    padding:18px; background:rgba(12,16,13,.68); backdrop-filter:blur(3px);
+  }
+  .guide-dialog {
+    width:min(100%,560px); background:var(--panel); color:var(--ink);
+    border:1px solid var(--line); border-radius:16px; padding:clamp(18px,4vw,28px);
+    box-shadow:0 20px 60px rgba(0,0,0,.3);
+  }
+  .guide-meta,.guide-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .guide-meta { color:var(--muted); font-size:.9rem; }
+  .guide-dialog h2 { margin:18px 0 10px; font-size:1.35rem; }
+  .guide-dialog p { margin:0; line-height:1.8; min-height:7em; }
+  .guide-actions { margin-top:24px; flex-wrap:wrap; }
+  .guide-action-group { display:flex; gap:8px; margin-left:auto; }
+  .guide-close { min-width:40px; min-height:40px; padding:4px 10px; font-size:1.2rem; }
+  @media (max-width:480px) {
+    .guide-dialog p { min-height:0; }
+    .guide-actions { align-items:stretch; }
+    .guide-actions > button { flex:1 1 100%; }
+    .guide-action-group { width:100%; margin-left:0; }
+    .guide-action-group button { flex:1; }
+  }
 </style>
 </head>
 <body class="pre-game">
@@ -32,12 +414,167 @@
     </div>
   </div>
 </section>
+
+<section id="rulesScreen" class="entry-screen" aria-labelledby="rulesTitle">
+  <div class="entry-card">
+    <h1 id="rulesTitle">象棋規則</h1>
+    <p id="rulesIntro" class="entry-sub">開始前請先閱讀基本規則。</p>
+    <ol id="rulesList" class="rule-list">
+      <li>紅先黑後，雙方輪流各移動一枚棋子。棋子走在交叉點上。</li>
+      <li>走法：帥／將在九宮內橫直走一格；仕／士沿九宮斜線走一格；相／象走田字（不可過河，田字中心有子時不可走）；俥／車沿直線任意距離；傌／馬走日字（馬腿被絆時不可走）；炮／砲走直線，吃子必須隔一個「炮架」；兵／卒過河前只可向前一格，過河後可向前或橫走，永不後退。</li>
+      <li>將帥不可在同一條直線上直接相對（中間無隔子）。被「將軍」時必須應將；被將死或無子可動的一方輸掉該局。</li>
+      <li>同一局面（同一方行棋）重複出現三次判為和棋。面對面模式：把裝置平放在兩人中間，黑方坐上方、紅方坐下方，各自的資訊與按鈕會朝向自己。認輸需要連按兩次以防誤觸。</li>
+      <li>Lv 1 隨機走子；Lv 2 使用基本戰術（吃子、避免虧子）；Lv 3、Lv 4 使用 Alpha-Beta 搜索引擎，Lv 4 搜索更深、思考時間較長。電腦完全在瀏覽器內運算。</li>
+    </ol>
+    <button id="rulesReadButton" type="button" aria-pressed="false" style="width:100%;text-align:left;margin-top:18px;min-height:48px">我已閱讀規則</button>
+    <div class="entry-actions" style="margin-top:12px">
+      <button id="rulesBack">返回</button>
+      <button id="rulesStart" class="primary" disabled>閱讀後開始對弈</button>
+    </div>
+  </div>
+</section>
+
+<div id="playGuide" class="guide-backdrop" hidden>
+  <section class="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="guide-meta">
+      <span id="guideProgress" aria-live="polite"></span>
+      <button id="guideClose" class="guide-close" type="button" aria-label="關閉導覽">×</button>
+    </div>
+    <h2 id="guideTitle">新手導覽</h2>
+    <p id="guideText" aria-live="polite" aria-atomic="true"></p>
+    <div class="guide-actions">
+      <button id="guideSkip" type="button">略過導覽</button>
+      <div class="guide-action-group">
+        <button id="guidePrev" type="button">上一步</button>
+        <button id="guideNext" class="primary" type="button">下一步</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<header>
+  <h1>象棋<small>Xiangqi</small></h1>
+  <div class="top-tools">
+    <button id="homeBtn">首頁</button>
+    <button id="guideBtn">新手導覽</button>
+    <span class="game-clock"><span id="gameTimerLabel">用時</span><strong id="gameTimer">00:00</strong></span>
+    <button id="timerToggle" type="button">停止計時</button>
+    <select id="gameLang" aria-label="Language"><option value="zh">繁中</option><option value="en">EN</option></select>
+    <button id="menu" style="display:none">設定</button>
+    <button id="new" class="primary">新遊戲</button>
+  </div>
+</header>
+
+<div class="layout">
+<div class="opts">
+  <select id="mode" aria-label="模式">
+    <option value="bot" selected>人機對弈</option>
+    <option value="two">雙人對弈</option>
+    <option value="face">面對面對弈(同一裝置)</option>
+  </select>
+  <select id="level" aria-label="電腦等級">
+    <option value="1">Lv 1 · 入門</option>
+    <option value="2">Lv 2 · 初級</option>
+    <option value="3" selected>Lv 3 · 中級</option>
+    <option value="4">Lv 4 · 高級</option>
+  </select>
+  <select id="color" aria-label="你的棋色">
+    <option value="1" selected>你執紅</option>
+    <option value="2">你執黑</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="autoRestart"><span id="autoRestartLabel">結束後自動開新局</span></label>
+</div>
+
+<div class="status">
+  <div class="side active" id="sR"><i class="dot r"></i><div><b>紅方</b><span id="capR"></span></div></div>
+  <div class="msg" id="msg">紅方行棋</div>
+  <div class="side right" id="sB"><div><b>黑方</b><span id="capB"></span></div><i class="dot b"></i></div>
+</div>
+
+<div class="face top" id="faceTop" data-c="2"></div>
+<div id="wrap"><canvas id="c" aria-label="象棋棋盤"></canvas></div>
+<div class="face" id="faceBottom" data-c="1"></div>
+
+<div class="controls">
+  <button id="undo">悔棋</button>
+  <button id="resign">認輸</button>
+</div>
+
+<div class="result" id="result"></div>
+
+<section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
+  <div class="ai-analysis-head">
+    <div>
+      <strong id="aiAnalysisTitle">AI 分析（內建引擎）</strong>
+      <p id="aiAnalysisHint">使用內建 Alpha-Beta 搜索引擎，提供局面評估與推薦著手。</p>
+    </div>
+    <div class="analysis-actions">
+      <button id="analyzePositionBtn" class="primary" type="button">分析目前局面</button>
+      <button id="analyzeFullGameBtn" type="button">整盤逐手分析</button>
+      <button id="stopFullGameBtn" type="button" hidden>停止</button>
+      <button id="clearAnalysisBtn" type="button">清除分析</button>
+    </div>
+  </div>
+  <div class="analysis-tools">
+    <label><span id="analysisDepthLabel">搜索深度</span>
+      <select id="analysisDepth" aria-label="搜索深度">
+        <option value="2">2 層（快速）</option>
+        <option value="3" selected>3 層（平衡）</option>
+        <option value="4">4 層（較深入）</option>
+        <option value="5">5 層（深入）</option>
+      </select>
+    </label>
+  </div>
+  <div class="analysis-summary" id="aiAnalysisSummary" aria-live="polite">尚未分析。按「分析目前局面」開始。</div>
+  <p class="analysis-tree-hint" id="analysisTreeHint">主要候選著手會附上搜索引擎認為的最佳後續變化。</p>
+  <ol class="analysis-moves" id="aiAnalysisMoves"></ol>
+  <p class="analysis-progress" id="aiAnalysisProgress" aria-live="polite"></p>
+  <div class="analysis-chart-wrap" id="analysisChartWrap" hidden>
+    <div class="analysis-chart-label" id="analysisChartLabel">整盤紅方勝率估計走勢</div>
+    <canvas id="analysisChart" width="900" height="180"></canvas>
+    <ol class="game-analysis-list" id="gameAnalysisMoves"></ol>
+  </div>
+  <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">使用內建 Alpha-Beta 搜索引擎進行分析。勝率與子力優勢為有限深度下的引擎估計，不是保證結果。</p>
+</section>
+
+<details>
+  <summary>規則與電腦等級</summary>
+  <p>紅先黑後，雙方輪流各移動一枚棋子。棋子走在交叉點上。帥／將在九宮內橫直走一格；仕／士沿九宮斜線走一格；相／象走田字（不可過河，田字中心有子時不可走）。</p>
+  <p>俥／車沿直線任意距離；傌／馬走日字（馬腿被絆時不可走）；炮／砲走直線，吃子必須隔一個「炮架」；兵／卒過河前只可向前一格，過河後可向前或橫走，永不後退。</p>
+  <p>將帥不可在同一條直線上直接相對（中間無隔子）。被「將軍」時必須應將；被將死或無子可動的一方輸掉該局。同一局面重複三次判為和棋。</p>
+  <p>面對面模式：把裝置平放在兩人中間，黑方坐上方、紅方坐下方，各自的資訊與按鈕會朝向自己。認輸需要連按兩次以防誤觸。</p>
+  <p>Lv 1 隨機走子。Lv 2 使用基本戰術（吃子、避免虧子）。Lv 3 與 Lv 4 使用 Alpha-Beta 搜索引擎，Lv 4 搜索更深、思考時間較長。電腦完全在瀏覽器內運算，不需要下載任何模型或引擎。</p>
+</details>
+
+</div>
+
+<section id="gameEndScreen" class="entry-screen game-end-screen" aria-labelledby="gameEndTitle">
+  <div class="entry-card game-end-card">
+    <h1 id="gameEndTitle">對局結果</h1>
+    <p id="gameEndSubtitle" class="game-end-subtitle">終局分析</p>
+    <div id="gameEndSummary" class="game-end-summary" aria-live="polite"></div>
+    <div id="endScoreChartWrap" class="end-chart-wrap">
+      <canvas id="endScoreChart" role="img" aria-label="黑白雙方終局得分比較"></canvas>
+    </div>
+    <p id="endChartUnavailable" class="end-chart-note" hidden></p>
+    <p id="endChartNote" class="end-chart-note"></p>
+    <p id="endRestartNote" class="end-restart-note" aria-live="polite"></p>
+    <div class="entry-actions game-end-actions">
+      <button id="endHomeBtn">回到首頁</button>
+      <button id="endNewGameBtn" class="primary">新遊戲</button>
+    </div>
+  </div>
+</section>
+
+<div id="fx" aria-hidden="true">
+  <canvas id="fxc"></canvas>
+  <div class="banner rot"><div class="bin"><div class="bt" id="bT2"></div><div class="bs" id="bS2"></div></div></div>
+  <div class="banner main"><div class="bin"><div class="bt" id="bT1"></div><div class="bs" id="bS1"></div></div></div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
-<script>
-(() => {
-  'use strict';
-  document.title = document.title + ' (partial)';
-})();
-</script>
+<script src="xiangqi-i18n.js"></script>
+<script src="xiangqi-engine.js"></script>
+<script src="xiangqi-app.js"></script>
 </body>
 </html>
