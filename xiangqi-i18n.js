@@ -129,7 +129,7 @@
       analyzePosition:"Analyze current position",analyzeFullGame:"Review every move",stopAnalysis:"Stop",clearAnalysis:"Clear analysis",
       analysisDepthLabel:"Search depth",
       analysisDepth2:"2 ply (quick)",analysisDepth3:"3 ply (balanced)",analysisDepth4:"4 ply (deeper)",analysisDepth5:"5 ply (deepest)",
-      analysisLoading:"Searching…",analysisEmpty:"Not analyzed yet. Select \"Analyze current position\" to begin.",
+      analysisLoading:"Searching…",analysisEmpty:"Not analyzed yet. Select \u201cAnalyze current position\u201d to begin.",
       analysisFailed:"Analysis failed: ",
       analysisRedWinRate:"Estimated Red win rate",analysisMaterialLead:"Estimated Red material lead",
       analysisBest:"Best move",analysisPVLabel:"Principal variation",
