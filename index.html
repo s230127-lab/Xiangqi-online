@@ -99,6 +99,15 @@
   .analysis-actions { display:flex; gap:6px; flex-wrap:wrap; }
   .analysis-actions button { min-height:36px; padding:6px 9px; font-size:.86rem; }
   .analysis-summary { margin:10px 0 6px; font-size:.92rem; font-variant-numeric:tabular-nums; }
+  .analysis-evalbar-wrap { margin:6px 0 2px; }
+  .analysis-evalbar { position:relative; height:16px; border-radius:8px; overflow:hidden; background:#2e3238; border:1px solid var(--line); }
+  .analysis-evalbar-fill { position:absolute; inset:0 auto 0 0; width:50%; background:linear-gradient(90deg,#c23a2b,#e05746); transition:width .35s ease; }
+  .analysis-evalbar-text { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.72rem; color:#f4f1e8; text-shadow:0 1px 2px rgba(0,0,0,.55); font-variant-numeric:tabular-nums; letter-spacing:.03em; }
+  .analysis-acc-summary { color:var(--ink); font-size:.88rem; margin:4px 0; font-variant-numeric:tabular-nums; }
+  .analysis-acc-summary:empty { display:none; }
+  .analysis-cand-wdl { color:var(--muted); font-size:.74rem; font-variant-numeric:tabular-nums; }
+  .analysis-loading-bar { height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:6px; }
+  .analysis-loading-bar > i { display:block; height:100%; width:0%; background:var(--accent); transition:width .25s ease; }
   .analysis-tree-hint { margin:3px 0 6px; color:var(--muted); font-size:.78rem; line-height:1.4; }
   .analysis-moves { margin:6px 0 0; padding-left:1.6rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:6px; }
   .analysis-moves li { padding-left:2px; }
@@ -424,7 +433,7 @@
       <li>走法：帥／將在九宮內橫直走一格；仕／士沿九宮斜線走一格；相／象走田字（不可過河，田字中心有子時不可走）；俥／車沿直線任意距離；傌／馬走日字（馬腿被絆時不可走）；炮／砲走直線，吃子必須隔一個「炮架」；兵／卒過河前只可向前一格，過河後可向前或橫走，永不後退。</li>
       <li>將帥不可在同一條直線上直接相對（中間無隔子）。被「將軍」時必須應將；被將死或無子可動的一方輸掉該局。</li>
       <li>同一局面（同一方行棋）重複出現三次判為和棋。面對面模式：把裝置平放在兩人中間，黑方坐上方、紅方坐下方，各自的資訊與按鈕會朝向自己。認輸需要連按兩次以防誤觸。</li>
-      <li>Lv 1 隨機走子；Lv 2 使用基本戰術（吃子、避免虧子）；Lv 3、Lv 4 使用 Alpha-Beta 搜索引擎，Lv 4 搜索更深、思考時間較長。電腦完全在瀏覽器內運算。</li>
+      <li>Lv 1 隨機走子；Lv 2 使用基本戰術（吃子、避免虧子）；Lv 3、Lv 4 使用 Alpha-Beta 搜索引擎；Lv 5 使用象眼系列引擎（XQWLight）；Lv 6 使用皮卡魚（Pikafish）WebAssembly 神經網路引擎，首次使用需下載約 52 MB 權重。全部皆在瀏覽器內運算。</li>
     </ol>
     <button id="rulesReadButton" type="button" aria-pressed="false" style="width:100%;text-align:left;margin-top:18px;min-height:48px">我已閱讀規則</button>
     <div class="entry-actions" style="margin-top:12px">
@@ -477,6 +486,8 @@
     <option value="2">Lv 2 · 初級</option>
     <option value="3" selected>Lv 3 · 中級</option>
     <option value="4">Lv 4 · 高級</option>
+    <option value="5">Lv 5 · 象眼引擎</option>
+    <option value="6">Lv 6 · 皮卡魚引擎</option>
   </select>
   <select id="color" aria-label="你的棋色">
     <option value="1" selected>你執紅</option>
@@ -505,8 +516,8 @@
 <section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
   <div class="ai-analysis-head">
     <div>
-      <strong id="aiAnalysisTitle">AI 分析（內建引擎）</strong>
-      <p id="aiAnalysisHint">使用內建 Alpha-Beta 搜索引擎，提供局面評估與推薦著手。</p>
+      <strong id="aiAnalysisTitle">AI 分析（皮卡魚 WebAssembly）</strong>
+      <p id="aiAnalysisHint">以皮卡魚（Pikafish）神經網路引擎分析局面，提供精準度、候選著法（MultiPV）與勝負率曲線。</p>
     </div>
     <div class="analysis-actions">
       <button id="analyzePositionBtn" class="primary" type="button">分析目前局面</button>
@@ -516,25 +527,38 @@
     </div>
   </div>
   <div class="analysis-tools">
-    <label><span id="analysisDepthLabel">搜索深度</span>
-      <select id="analysisDepth" aria-label="搜索深度">
-        <option value="2">2 層（快速）</option>
-        <option value="3" selected>3 層（平衡）</option>
-        <option value="4">4 層（較深入）</option>
-        <option value="5">5 層（深入）</option>
+    <label><span id="analysisEngineLabel">分析引擎</span>
+      <select id="analysisEngine" aria-label="分析引擎">
+        <option value="pikafish" selected>皮卡魚（WebAssembly）</option>
+        <option value="builtin">內建輕量引擎</option>
+      </select>
+    </label>
+    <label><span id="analysisDepthLabel">分析強度</span>
+      <select id="analysisDepth" aria-label="分析強度">
+        <option value="2">快速</option>
+        <option value="3" selected>平衡</option>
+        <option value="4">深入</option>
+        <option value="5">最深入</option>
       </select>
     </label>
   </div>
   <div class="analysis-summary" id="aiAnalysisSummary" aria-live="polite">尚未分析。按「分析目前局面」開始。</div>
-  <p class="analysis-tree-hint" id="analysisTreeHint">主要候選著手會附上搜索引擎認為的最佳後續變化。</p>
+  <div class="analysis-evalbar-wrap" id="analysisEvalBarWrap" hidden>
+    <div class="analysis-evalbar" role="img" id="analysisEvalBar" aria-label="局面勝負率條">
+      <div class="analysis-evalbar-fill" id="analysisEvalBarFill"></div>
+      <span class="analysis-evalbar-text" id="analysisEvalBarText"></span>
+    </div>
+  </div>
+  <p class="analysis-tree-hint" id="analysisTreeHint">候選著法（MultiPV）會列出引擎認為最強的後續變化，點擊可於棋盤預覽。</p>
   <ol class="analysis-moves" id="aiAnalysisMoves"></ol>
   <p class="analysis-progress" id="aiAnalysisProgress" aria-live="polite"></p>
   <div class="analysis-chart-wrap" id="analysisChartWrap" hidden>
-    <div class="analysis-chart-label" id="analysisChartLabel">整盤紅方勝率估計走勢</div>
+    <div class="analysis-chart-label" id="analysisChartLabel">勝負率曲線（紅方期望勝負率）</div>
+    <div class="analysis-acc-summary" id="analysisAccSummary"></div>
     <canvas id="analysisChart" width="900" height="180"></canvas>
     <ol class="game-analysis-list" id="gameAnalysisMoves"></ol>
   </div>
-  <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">使用內建 Alpha-Beta 搜索引擎進行分析。勝率與子力優勢為有限深度下的引擎估計，不是保證結果。</p>
+  <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">分析由皮卡魚（Pikafish，WebAssembly 版）於瀏覽器內本機運算；首次使用需下載約 52 MB 的 NNUE 權重並自動快取。勝負率與精準度為引擎估計值，非保證結果。</p>
 </section>
 
 <details>
@@ -543,7 +567,7 @@
   <p>俥／車沿直線任意距離；傌／馬走日字（馬腿被絆時不可走）；炮／砲走直線，吃子必須隔一個「炮架」；兵／卒過河前只可向前一格，過河後可向前或橫走，永不後退。</p>
   <p>將帥不可在同一條直線上直接相對（中間無隔子）。被「將軍」時必須應將；被將死或無子可動的一方輸掉該局。同一局面重複三次判為和棋。</p>
   <p>面對面模式：把裝置平放在兩人中間，黑方坐上方、紅方坐下方，各自的資訊與按鈕會朝向自己。認輸需要連按兩次以防誤觸。</p>
-  <p>Lv 1 隨機走子。Lv 2 使用基本戰術（吃子、避免虧子）。Lv 3 與 Lv 4 使用 Alpha-Beta 搜索引擎，Lv 4 搜索更深、思考時間較長。電腦完全在瀏覽器內運算，不需要下載任何模型或引擎。</p>
+  <p>Lv 1 隨機走子。Lv 2 使用基本戰術（吃子、避免虧子）。Lv 3 與 Lv 4 使用 Alpha-Beta 搜索引擎，Lv 4 搜索更深、思考時間較長。Lv 5 使用象眼系列引擎（XQWLight，象眼官方 JavaScript 輕量版）。Lv 6 使用皮卡魚（Pikafish）神經網路引擎的 WebAssembly 版，為目前最強的開源象棋引擎，首次使用需下載約 52 MB 權重。全部皆在瀏覽器內運算。</p>
 </details>
 
 </div>
@@ -572,9 +596,11 @@
   <div class="banner main"><div class="bin"><div class="bt" id="bT1"></div><div class="bs" id="bS1"></div></div></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+<script src="coi-serviceworker.js"></script>
 <script src="xiangqi-i18n.js"></script>
 <script src="xiangqi-engine.js"></script>
+<script src="engine-bridge.js"></script>
 <script src="xiangqi-app.js"></script>
 </body>
 </html>
