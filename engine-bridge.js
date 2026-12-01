@@ -124,7 +124,10 @@ window.XQ_BRIDGE = (() => {
         return reject(new Error(pfFailReason));
       }
       worker.onerror = (event) => {
-        const msg = (event && event.message) || 'worker error';
+        const detail = event && (event.message || (event.error && event.error.stack) || '')
+          + ((event && event.filename) ? ' @' + event.filename + ':' + event.lineno + ':' + event.colno : '');
+        const msg = detail || 'worker error';
+        console.warn('[pikafish worker error]', detail, event);
         if (pfPending.size) pfPending.forEach(p => p.resolve(null));
         reject(new Error(msg));
       };
