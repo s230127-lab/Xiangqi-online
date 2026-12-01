@@ -2,6 +2,7 @@
 'use strict';
   const { RED, BLK, codeOf, colorOf, typeOf, opp, START, genPieceMoves, kingPos, attacked, kingAttacked, legalMoves, legalMovesForPiece, posKey, VSCORE, MATE, search, qsearch, evalBoard, searchRoot } = window.XQ_ENGINE;
   const I18N = window.XQ_I18N;
+  const BRIDGE = window.XQ_BRIDGE || null;
   const FILES = 'abcdefghi';
   let language = 'zh';
   const cv = document.getElementById('c');
@@ -81,7 +82,7 @@
       analyzePositionBtn:'analyzePosition',analyzeFullGameBtn:'analyzeFullGame',
       stopFullGameBtn:'stopAnalysis',clearAnalysisBtn:'clearAnalysis',
       aiAnalysisTitle:'aiAnalysisTitle',aiAnalysisHint:'aiAnalysisHint',aiAnalysisDisclaimer:'analysisDisclaimer',
-      analysisChartLabel:'analysisGameTitle',analysisTreeHint:'analysisTreeHint'
+      analysisChartLabel:'analysisGameTitle',analysisTreeHint:'analysisTreeHint',analysisEngineLabel:'analysisEngineLabel',
     };
     for (const [id,key] of Object.entries(labels)) if ($(id)) $(id).textContent = say(key);
     updateTimerButton();
@@ -96,7 +97,12 @@
     const modeOpts = $('mode').options;
     [say('modeBot'),say('modeTwo'),say('modeFace')].forEach((v,i)=>modeOpts[i].text=v);
     const levelOpts = $('level').options;
-    ['level1','level2','level3','level4'].forEach((k,i)=>levelOpts[i].text=say(k));
+    ['level1','level2','level3','level4','level5','level6'].forEach((k,i)=>{ if (levelOpts[i]) levelOpts[i].text=say(k); });
+    const engineOpts = $('analysisEngine') ? $('analysisEngine').options : null;
+    if (engineOpts) {
+      if (engineOpts[0]) engineOpts[0].text = say('analysisEnginePikafish');
+      if (engineOpts[1]) engineOpts[1].text = say('analysisEngineBuiltIn');
+    }
     $('color').options[0].text = say('youRed');
     $('color').options[1].text = say('youBlack');
     $('sR').querySelector('b').textContent = say('red');
@@ -418,6 +424,33 @@
       if (!ms.length) return finishBot(tok, null);
       return finishBot(tok, ms[(Math.random() * ms.length) | 0]);
     }
+    if (lv >= 5) {
+      // Lv 5 象眼（XQWLight）、Lv 6 皮卡魚（Pikafish WASM）：由引擎 Worker 走子
+      const progressCb = (data) => {
+        if (tok !== token) return;
+        if (data.type === 'LOAD_PROGRESS' && data.total) {
+          const pct = Math.min(99, Math.round(data.loaded / data.total * 100));
+          $('msg').textContent = fmtText('pfLoadProgress', { pct });
+        } else if (data.type === 'LOAD_STAGE') {
+          $('msg').textContent = data.cached ? say('pfCached')
+            : data.stage === 'weights' ? say('pfDownloadWeights')
+            : data.stage === 'cached' ? say('pfCached') : say('pfInitEngine');
+        }
+      };
+      try {
+        const mv = await BRIDGE.getBotMove(lv, board, c, moveLog, progressCb);
+        if (tok !== token) return;
+        if (!mv) return finishBot(tok, null);
+        const legal = legalMoves(board, c).find(m => m.from === mv.from && m.to === mv.to);
+        finishBot(tok, legal || null);
+      } catch (e) {
+        console.warn('Lv ' + lv + ' engine failed, playing a random legal move', e);
+        if (tok !== token) return;
+        const ms = legalMoves(board, c);
+        finishBot(tok, ms.length ? ms[(Math.random() * ms.length) | 0] : null);
+      }
+      return;
+    }
     const cfg = lv === 2 ? { maxDepth: 2, budgetMs: 600 }
       : lv === 3 ? { maxDepth: 3, budgetMs: 900 }
       : { maxDepth: 5, budgetMs: 2600 };
@@ -606,18 +639,140 @@
     fxRaf = raf(frame);
   }
 
-  /* ================= AI analysis (built-in engine) ================= */
+  /* ================= AI 分析（皮卡魚 WebAssembly / 內建引擎） ================= */
   let aiAnalysisResult = null, aiAnalysisBusy = false, aiAnalysisSequence = 0;
   let aiAnalysisMarks = [], aiAnalysisSelected = -1;
   let fullGameBusy = false, fullGameSequence = 0, fullGameResults = [], selectedFullGameIndex = -1;
+  let fullGameAccuracy = null; // { red, black } 精準度（百分比 0-100）
 
   const winrateFromEval = ev => 1 / (1 + Math.pow(10, -ev / 400));
   const moveLabel = mv => FILES[mv.from % 9] + (9 - ((mv.from / 9) | 0)) + '-' + FILES[mv.to % 9] + (9 - ((mv.to / 9) | 0));
   const pvLabel = pv => (pv || []).map(k => moveLabel({ from: (k / 90) | 0, to: k % 90 })).join(' ');
   const keyToMv = k => ({ from: (k / 90) | 0, to: k % 90 });
 
+  /* ---- 勝負率與精準度 ---- */
+  // 以紅方角度的百分勝率（0-100）。cp 為皮卡魚的分數（先行方視角需先轉換）。
+  function winratePctFromCp(cp) {
+    const wr = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+    return Math.max(0.5, Math.min(99.5, wr));
+  }
+  // 皮卡魚 info（side-to-move 視角）→ 紅方期望勝負率百分比
+  function redExpectPct(info, turn) {
+    if (info.wdl) {
+      const [w, d, l] = info.wdl;
+      const expected = (w + d / 2) / 10; // 0-100（side-to-move 視角）
+      return turn === RED ? expected : 100 - expected;
+    }
+    let cp;
+    if (info.scoreMate != null) cp = info.scoreMate > 0 ? 10000 : -10000;
+    else cp = info.scoreCp || 0;
+    const red = turn === RED ? cp : -cp;
+    if (Math.abs(cp) >= 10000) return red > 0 ? 100 : 0;
+    return winratePctFromCp(red);
+  }
+  // Lichess 精準度公式：輸入單手勝負率落差（百分點）
+  const accuracyFromLoss = loss => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+
+  /* ---- 中文著法（ICCS → 中文縱線著法） ---- */
+  const PIECE_CHAR_ZH = { 1: ['帥', '將'], 2: ['仕', '士'], 3: ['相', '象'], 4: ['俥', '車'], 5: ['傌', '馬'], 6: ['炮', '砲'], 7: ['兵', '卒'] };
+  const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  const cnFileNum = (x, c) => (c === RED ? CN_NUM[8 - x] : String(x + 1));
+
+  function chineseMove(bd, c, from, to) {
+    const v = bd[from];
+    if (!v) return '';
+    const type = v % 10;
+    const name = PIECE_CHAR_ZH[type][c === RED ? 0 : 1];
+    const fx = from % 9, fy = (from / 9) | 0, tx = to % 9, ty = (to / 9) | 0;
+    // 同一縱線上有同類同色棋子時，以「前／中／後」取代縱線
+    const sameFile = [];
+    for (let y = 0; y < 10; y++) {
+      const t = bd[y * 9 + fx];
+      if (t && colorOf(t) === c && t % 10 === type) sameFile.push(y);
+    }
+    let head = name + cnFileNum(fx, c);
+    if (sameFile.length > 1 && type !== 2 && type !== 3) {
+      // 前方定義：紅方 y 大者為前，黑方 y 小者為前
+      const sorted = sameFile.slice().sort((a, b) => (c === RED ? b - a : a - b));
+      const pos = sorted.indexOf(fy);
+      if (sorted.length === 2) head = (pos === 0 ? '前' : '後') + name;
+      else if (sorted.length === 3) head = (pos === 0 ? '前' : pos === sorted.length - 1 ? '後' : '中') + name;
+      else head = (pos === 0 ? '前' : pos === sorted.length - 1 ? '後' : CN_NUM[sorted.length - 1 - pos - 1]) + name;
+    }
+    let desc;
+    if (fx === tx) {
+      const steps = Math.abs(ty - fy);
+      const fwd = c === RED ? ty < fy : ty > fy;
+      desc = (fwd ? '進' : '退') + (c === RED ? CN_NUM[steps - 1] : String(steps));
+    } else if (fy === ty) {
+      desc = '平' + cnFileNum(tx, c);
+    } else {
+      const fwd = c === RED ? ty < fy : ty > fy;
+      desc = (fwd ? '進' : '退') + cnFileNum(tx, c);
+    }
+    return head + desc;
+  }
+
+  // 依起始局面推演整條 PV，回傳中文著法序列
+  function chinesePv(bd, c, iccsList, maxLen) {
+    const scratch = bd.slice();
+    let side = c;
+    const parts = [];
+    const n = Math.min(iccsList.length, maxLen || 6);
+    for (let i = 0; i < n; i++) {
+      const mv = BRIDGE.iccsToMove(iccsList[i]);
+      if (!mv || !scratch[mv.from] || colorOf(scratch[mv.from]) !== side) break;
+      const s = chineseMove(scratch, side, mv.from, mv.to);
+      if (!s) break;
+      parts.push(s);
+      scratch[mv.to] = scratch[mv.from];
+      scratch[mv.from] = 0;
+      side = opp(side);
+    }
+    if (!parts.length) return '';
+    const rest = iccsList.length > n ? ' …' : '';
+    return parts.join(' ') + rest;
+  }
+
+  /* ---- 分析引擎選擇 ---- */
+  function analysisEngineChoice() {
+    return $('analysisEngine') ? $('analysisEngine').value : 'pikafish';
+  }
+  function canUsePikafish() {
+    return !!BRIDGE && BRIDGE.pikafishState() !== 'sab';
+  }
+  // 分析強度 → 皮卡魚思考時間（毫秒）
+  function pfMovetime(depthVal, fullGame) {
+    const live = { 2: 400, 3: 900, 4: 1800, 5: 3200 };
+    const whole = { 2: 250, 3: 450, 4: 700, 5: 1000 };
+    return (fullGame ? whole : live)[depthVal] || (fullGame ? 450 : 900);
+  }
+
   function analysisPositionKey() {
     return posKey(board) + ':' + turn + ':' + moveLog.length;
+  }
+
+  function renderEvalBar(result) {
+    const wrap = $('analysisEvalBarWrap');
+    const fill = $('analysisEvalBarFill');
+    const text = $('analysisEvalBarText');
+    if (!wrap || !fill || !text) return;
+    if (!result || result.error) { wrap.hidden = true; return; }
+    const pct = Math.max(0, Math.min(100, result.redWinRate * 100));
+    fill.style.width = pct.toFixed(1) + '%';
+    text.textContent = say('evalScoreRed') + ' ' + pct.toFixed(1) + '%' +
+      (result.scoreText ? '　·　' + result.scoreText : '');
+    wrap.hidden = false;
+  }
+
+  function scoreTextFromInfo(info) {
+    if (!info) return '';
+    if (info.scoreMate != null) return '#' + Math.abs(info.scoreMate);
+    if (info.scoreCp != null) {
+      const cp = info.scoreCp;
+      return (cp > 0 ? '+' : '') + (cp / 100).toFixed(2);
+    }
+    return '';
   }
 
   function renderAIAnalysis() {
@@ -631,7 +786,8 @@
     stopButton.hidden = !fullGameBusy;
     clearButton.disabled = fullGameBusy || (!aiAnalysisBusy && !aiAnalysisResult && !aiAnalysisMarks.length && !fullGameResults.length);
     clearButton.textContent = aiAnalysisBusy ? say('stopAnalysis') : say('clearAnalysis');
-    $('analysisDepth').disabled = aiAnalysisBusy || fullGameBusy;
+    if ($('analysisDepth')) $('analysisDepth').disabled = aiAnalysisBusy || fullGameBusy;
+    if ($('analysisEngine')) $('analysisEngine').disabled = aiAnalysisBusy || fullGameBusy;
     ['mode','level','color','new'].forEach(id => { if ($(id)) $(id).disabled = aiAnalysisBusy || fullGameBusy; });
     liveButton.textContent = aiAnalysisBusy ? say('analysisLoading') : say('analyzePosition');
     const summary = $('aiAnalysisSummary');
@@ -647,8 +803,9 @@
     } else {
       const result = aiAnalysisResult;
       summary.textContent = say('analysisRedWinRate') + '：' + (result.redWinRate * 100).toFixed(1) + '%' +
-        '　·　' + say('analysisMaterialLead') + '：' + (result.evalRed >= 0 ? '+' : '') + (result.evalRed / 100).toFixed(2);
-      result.moves.slice(0, 8).forEach((move, index) => {
+        '　·　' + say('analysisMaterialLead') + '：' + (result.evalRed >= 0 ? '+' : '') + (result.evalRed / 100).toFixed(2) +
+        (result.engineNote ? '　' + result.engineNote : '');
+      result.moves.slice(0, 5).forEach((move, index) => {
         const li = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
@@ -657,21 +814,28 @@
         const head = document.createElement('span');
         head.className = 'analysis-move-head';
         const label = document.createElement('strong');
-        label.textContent = moveLabel(move);
+        label.textContent = move.label || moveLabel(move);
         const detail = document.createElement('span');
-        detail.textContent = say('analysisRedWinRate') + ' ' + (move.redWinRate * 100).toFixed(1) + '%';
+        detail.textContent = move.detail || (say('analysisRedWinRate') + ' ' + (move.redWinRate * 100).toFixed(1) + '%');
         head.append(label, detail);
         const pv = document.createElement('span');
         pv.className = 'analysis-pv';
-        pv.textContent = say('analysisPVLabel') + '：' + pvLabel(move.pv);
+        pv.textContent = (move.pvText ? move.pvText : say('analysisPVLabel') + '：' + pvLabel(move.pv));
         button.append(head, pv);
+        if (move.meta) {
+          const meta = document.createElement('span');
+          meta.className = 'analysis-cand-wdl';
+          meta.textContent = move.meta;
+          button.append(meta);
+        }
         li.appendChild(button);
         list.appendChild(li);
       });
-      $('aiAnalysisProgress').textContent = result.nodes + ' ' + say('analysisNodes') +
-        ' · ' + fmtText('analysisFullProgress', { current: 1, total: 1, depth: result.depth, nodes: result.nodes });
+      $('aiAnalysisProgress').textContent = result.nodes ? (result.nodes + ' ' + say('analysisNodes') +
+        ' · ' + fmtText('analysisFullProgress', { current: 1, total: 1, depth: result.depth, nodes: result.nodes })) : '';
     }
 
+    renderEvalBar(!aiAnalysisBusy ? aiAnalysisResult : null);
     $('analysisChartWrap').hidden = !fullGameResults.length;
     renderGameAnalysisList();
     drawAnalysisChart();
@@ -685,12 +849,57 @@
     aiAnalysisBusy = false;
     fullGameBusy = false;
     fullGameResults = [];
+    fullGameAccuracy = null;
     selectedFullGameIndex = -1;
     aiAnalysisMarks = [];
     aiAnalysisSelected = -1;
     $('aiAnalysisProgress').textContent = '';
+    if (BRIDGE) BRIDGE.cancelAll();
     renderAIAnalysis();
     draw();
+  }
+
+  // 由皮卡魚 MultiPV info 列建立候選著法 UI 資料
+  function pikafishCandidates(bd, c, lines) {
+    return lines.filter(l => l && l.pv && l.pv.length).slice(0, 5).map((line, index) => {
+      const wrPct = redExpectPct(line, c);
+      const mv = BRIDGE.iccsToMove(line.pv[0]);
+      const label = mv ? chineseMove(bd, c, mv.from, mv.to) : line.pv[0];
+      const detail = (wrPct).toFixed(1) + '%';
+      const pvText = chinesePv(bd, c, line.pv, 6);
+      let meta = fmtText('depthInfo', { depth: line.depth || 0, nodes: (line.nodes || 0) });
+      if (line.wdl) {
+        const [w, d, l] = line.wdl;
+        meta = fmtText('wdlline', { w: (w / 10).toFixed(0), d: (d / 10).toFixed(0), l: (l / 10).toFixed(0) }) + ' · ' + meta;
+      }
+      return {
+        from: mv ? mv.from : -1, to: mv ? mv.to : -1,
+        pv: mv ? [mv.from * 90 + mv.to] : [],
+        redWinRate: wrPct / 100,
+        label: (index + 1) + '. ' + label,
+        detail, pvText, meta
+      };
+    }).filter(m => m.from >= 0);
+  }
+
+  async function ensurePikafishForAnalysis() {
+    // 首次使用：下載權重並初始化；過程於進度區顯示
+    const progressEl = $('aiAnalysisProgress');
+    try {
+      await BRIDGE.ensurePikafish(data => {
+        if (data.type === 'LOAD_PROGRESS' && data.total) {
+          const pct = Math.min(99, Math.round(data.loaded / data.total * 100));
+          progressEl.textContent = fmtText('pfLoadProgress', { pct });
+        } else if (data.type === 'LOAD_STAGE') {
+          progressEl.textContent = data.stage === 'weights' ? say('pfDownloadWeights')
+            : data.stage === 'cached' ? say('pfCached') : say('pfInitEngine');
+        }
+      });
+      return true;
+    } catch (err) {
+      console.warn('Pikafish unavailable, falling back to built-in engine', err);
+      return false;
+    }
   }
 
   async function analyzeCurrentPosition() {
@@ -704,28 +913,77 @@
     aiAnalysisSelected = -1;
     renderAIAnalysis();
     update();
+
+    const depthVal = Number($('analysisDepth').value) || 3;
+    const usePikafish = analysisEngineChoice() === 'pikafish' && canUsePikafish() && await ensurePikafishForAnalysis();
+    const cancelled = () => seq !== aiAnalysisSequence || key !== analysisPositionKey();
+
     try {
-      const depth = Number($('analysisDepth').value) || 3;
-      const res = await searchRoot(board, turn, {
-        maxDepth: depth, budgetMs: 500 + depth * 600,
-        cancelled: () => seq !== aiAnalysisSequence || key !== analysisPositionKey(),
-        onProgress: p => {
-          if (seq !== aiAnalysisSequence) return;
-          $('aiAnalysisProgress').textContent = say('analysisProgress') + '：' +
-            fmtText('analysisFullProgress', { current: 1, total: 1, depth: p.depth, nodes: p.nodes });
-        }
-      });
-      if (seq !== aiAnalysisSequence || key !== analysisPositionKey()) return;
-      if (!res) {
-        aiAnalysisResult = { key, error: say('analysisNoMoves'), moves: [], evalRed: 0, redWinRate: .5, nodes: 0, depth };
-      } else {
-        const moves = res.scored.slice(0, 8).map(s => {
-          const evalRed = turn === RED ? s.v : -s.v;
-          return { from: s.mv.from, to: s.mv.to, pv: s.pv || [s.mv.from * 90 + s.mv.to], evalRed, redWinRate: winrateFromEval(evalRed) };
+      if (usePikafish) {
+        const snapshot = { board: board.slice(), turn, moveLog: moveLog.slice() };
+        const finalResult = await BRIDGE.pikafishSearch({
+          moveLog: snapshot.moveLog,
+          movetimeMs: pfMovetime(depthVal, false),
+          multipv: 3,
+          onInfo: lines => {
+            if (cancelled()) return;
+            const cands = pikafishCandidates(snapshot.board, snapshot.turn, lines);
+            if (!cands.length) return;
+            const bestLine = lines.slice().sort((a, b) => (b.depth || 0) - (a.depth || 0))[0];
+            aiAnalysisResult = {
+              key, engineNote: '',
+              moves: cands,
+              evalRed: (snapshot.turn === RED ? 1 : -1) * (bestLine.scoreCp || 0),
+              redWinRate: redExpectPct(bestLine, snapshot.turn) / 100,
+              scoreText: scoreTextFromInfo(bestLine),
+              nodes: bestLine.nodes || 0,
+              depth: bestLine.depth || 0
+            };
+            aiAnalysisMarks = cands.slice(0, 5).map(m => ({ from: m.from, to: m.to }));
+            aiAnalysisSelected = 0;
+            renderEvalBar(aiAnalysisResult);
+            renderAIAnalysisMovesOnly();
+          }
         });
-        aiAnalysisResult = { key, moves, evalRed: res.evalRed, redWinRate: winrateFromEval(res.evalRed), nodes: res.nodes, depth };
-        aiAnalysisMarks = res.scored.slice(0, 5).map(s => ({ from: s.mv.from, to: s.mv.to }));
-        aiAnalysisSelected = 0;
+        if (cancelled()) return;
+        if (!finalResult || !finalResult.move) {
+          aiAnalysisResult = { key, error: say('analysisNoMoves'), moves: [], evalRed: 0, redWinRate: .5, nodes: 0, depth: 0 };
+        } else {
+          // 以最後一次 info 快照為準（onInfo 已即時更新）；若無 info，退回 bestmove
+          if (!aiAnalysisResult) {
+            const mv = BRIDGE.iccsToMove(finalResult.move);
+            aiAnalysisResult = {
+              key, engineNote: '',
+              moves: mv ? [{ from: mv.from, to: mv.to, pv: [mv.from * 90 + mv.to], redWinRate: .5, label: chineseMove(board, turn, mv.from, mv.to), detail: '', pvText: '' }] : [],
+              evalRed: 0, redWinRate: .5, nodes: 0, depth: 0
+            };
+            aiAnalysisMarks = mv ? [{ from: mv.from, to: mv.to }] : [];
+            aiAnalysisSelected = 0;
+          }
+          aiAnalysisResult.key = key;
+        }
+      } else {
+        const res = await searchRoot(board, turn, {
+          maxDepth: depthVal, budgetMs: 500 + depthVal * 600,
+          cancelled,
+          onProgress: p => {
+            if (cancelled()) return;
+            $('aiAnalysisProgress').textContent = say('analysisProgress') + '：' +
+              fmtText('analysisFullProgress', { current: 1, total: 1, depth: p.depth, nodes: p.nodes });
+          }
+        });
+        if (cancelled()) return;
+        if (!res) {
+          aiAnalysisResult = { key, error: say('analysisNoMoves'), moves: [], evalRed: 0, redWinRate: .5, nodes: 0, depth: 0 };
+        } else {
+          const moves = res.scored.slice(0, 8).map(s => {
+            const evalRed = turn === RED ? s.v : -s.v;
+            return { from: s.mv.from, to: s.mv.to, pv: s.pv || [s.mv.from * 90 + s.mv.to], evalRed, redWinRate: winrateFromEval(evalRed) };
+          });
+          aiAnalysisResult = { key, engineNote: say('analysisNoEngineNote'), moves, evalRed: res.evalRed, redWinRate: winrateFromEval(res.evalRed), nodes: res.nodes, depth: depthVal };
+          aiAnalysisMarks = res.scored.slice(0, 5).map(s => ({ from: s.mv.from, to: s.mv.to }));
+          aiAnalysisSelected = 0;
+        }
       }
     } catch (error) {
       if (seq === aiAnalysisSequence) aiAnalysisResult = {
@@ -740,6 +998,47 @@
         draw();
       }
     }
+  }
+
+  // 分析進行中的輕量重繪（不重建整個面板，避免按鈕閃爍）
+  let aiMovesRenderPending = false;
+  function renderAIAnalysisMovesOnly() {
+    if (aiMovesRenderPending) return;
+    aiMovesRenderPending = true;
+    requestAnimationFrame(() => {
+      aiMovesRenderPending = false;
+      if (!aiAnalysisBusy && !aiAnalysisResult) return;
+      const list = $('aiAnalysisMoves');
+      if (!list || !aiAnalysisResult || aiAnalysisResult.error) return;
+      list.replaceChildren();
+      aiAnalysisResult.moves.slice(0, 5).forEach((move, index) => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.analysisIndex = String(index);
+        button.setAttribute('aria-pressed', String(aiAnalysisSelected === index));
+        const head = document.createElement('span');
+        head.className = 'analysis-move-head';
+        const label = document.createElement('strong');
+        label.textContent = move.label || moveLabel(move);
+        const detail = document.createElement('span');
+        detail.textContent = move.detail || '';
+        head.append(label, detail);
+        const pv = document.createElement('span');
+        pv.className = 'analysis-pv';
+        pv.textContent = move.pvText || '';
+        button.append(head, pv);
+        if (move.meta) {
+          const meta = document.createElement('span');
+          meta.className = 'analysis-cand-wdl';
+          meta.textContent = move.meta;
+          button.append(meta);
+        }
+        li.appendChild(button);
+        list.appendChild(li);
+      });
+      draw();
+    });
   }
 
   function buildFullGamePositions() {
@@ -757,6 +1056,8 @@
     if (posKey(bd) !== posKey(board)) {
       throw new Error(language === 'en' ? 'Replaying the game does not match the current board. Start a new game and try again.' : '棋譜重播後與目前棋盤不一致，請重新開始對局後再試。');
     }
+    // 最後一個局面（終局）也納入分析：精準度需要「每手之後」的勝負率
+    positions.push({ board: bd.slice(), turn: c, playedMove: null, moveIndex: moveLog.length });
     return positions;
   }
 
@@ -775,60 +1076,106 @@
       $('aiAnalysisProgress').textContent = error.message || String(error);
       return;
     }
-    if (!positions.length) {
-      $('aiAnalysisProgress').textContent = say('analysisNoMoves');
-      return;
-    }
     const seq = ++fullGameSequence;
     fullGameBusy = true;
     fullGameResults = [];
+    fullGameAccuracy = null;
     selectedFullGameIndex = -1;
     aiAnalysisResult = null;
     aiAnalysisMarks = [];
     renderAIAnalysis();
     update();
-    const depth = Number($('analysisDepth').value) || 3;
+    const depthVal = Number($('analysisDepth').value) || 3;
+    const usePikafish = analysisEngineChoice() === 'pikafish' && canUsePikafish() && await ensurePikafishForAnalysis();
+    const total = positions.length;
+    const evals = []; // 每個位置：{ wrRed (0-1), bestMove {from,to}|null, depth, nodes }
     let completed = 0;
     try {
-      for (let i = 0; i < positions.length; i++) {
-        if (seq !== fullGameSequence) break;
-        const position = positions[i];
-        const res = await searchRoot(position.board, position.turn, {
-          maxDepth: depth, budgetMs: 300 + depth * 350,
-          cancelled: () => seq !== fullGameSequence,
-          onProgress: p => {
-            if (seq !== fullGameSequence) return;
+      if (usePikafish) {
+        const progressCb = lines => {
+          const bestLine = lines && lines.slice().sort((a, b) => (b.depth || 0) - (a.depth || 0))[0];
+          if (bestLine) {
             $('aiAnalysisProgress').textContent = fmtText('analysisFullProgress', {
-              current: i + 1, total: positions.length, depth: p.depth, nodes: p.nodes
+              current: completed + 1, total, depth: bestLine.depth || 0, nodes: bestLine.nodes || 0
             });
           }
-        });
-        if (seq !== fullGameSequence) break;
-        const best = res && res.scored && res.scored[0] ? res.scored[0] : null;
-        const played = res && res.scored
-          ? res.scored.find(s => s.mv.from === position.playedMove.from && s.mv.to === position.playedMove.to)
-          : null;
-        let loss = 0;
-        if (best && played) {
-          const wrBest = position.turn === RED ? winrateFromEval(best.v) : 1 - winrateFromEval(best.v);
-          const wrPlayed = position.turn === RED ? winrateFromEval(played.v) : 1 - winrateFromEval(played.v);
-          loss = Math.max(0, (wrBest - wrPlayed) * 100);
+        };
+        for (let i = 0; i < total; i++) {
+          if (seq !== fullGameSequence) break;
+          const position = positions[i];
+          const prefixMoves = moveLog.slice(0, position.moveIndex);
+          const res = await BRIDGE.pikafishSearch({
+            moveLog: prefixMoves,
+            movetimeMs: pfMovetime(depthVal, true),
+            multipv: 1,
+            onInfo: progressCb
+          });
+          if (seq !== fullGameSequence) break;
+          let wrRed = .5, bestMove = null, depth = 0, nodes = 0;
+          if (res && res.lines && res.lines.length) {
+            const bestLine = res.lines.slice().sort((a, b) => (b.depth || 0) - (a.depth || 0))[0];
+            wrRed = redExpectPct(bestLine, position.turn) / 100;
+            depth = bestLine.depth || 0;
+            nodes = bestLine.nodes || 0;
+            const mv = bestLine.pv && bestLine.pv.length ? BRIDGE.iccsToMove(bestLine.pv[0]) : null;
+            bestMove = mv;
+          }
+          evals.push({ wrRed, bestMove, depth, nodes });
+          completed++;
+          await new Promise(resolve => setTimeout(resolve, 0));
         }
-        fullGameResults.push({
-          moveNumber: i + 1, color: position.turn, playedMove: position.playedMove,
-          bestMove: best ? best.mv : null, loss,
-          categoryKey: classifyMoveLoss(loss),
-          wrRed: res ? winrateFromEval(res.evalRed) : .5
-        });
-        completed++;
-        selectedFullGameIndex = i;
-        renderAIAnalysis();
-        await new Promise(resolve => setTimeout(resolve, 0));
+      } else {
+        for (let i = 0; i < total; i++) {
+          if (seq !== fullGameSequence) break;
+          const position = positions[i];
+          const res = await searchRoot(position.board, position.turn, {
+            maxDepth: depthVal, budgetMs: 300 + depthVal * 350,
+            cancelled: () => seq !== fullGameSequence,
+            onProgress: p => {
+              if (seq !== fullGameSequence) return;
+              $('aiAnalysisProgress').textContent = fmtText('analysisFullProgress', {
+                current: i + 1, total, depth: p.depth, nodes: p.nodes
+              });
+            }
+          });
+          if (seq !== fullGameSequence) break;
+          const best = res && res.scored && res.scored[0] ? res.scored[0] : null;
+          evals.push({
+            wrRed: res ? winrateFromEval(res.evalRed) : .5,
+            bestMove: best ? best.mv : null,
+            depth: res ? res.depth : 0,
+            nodes: res ? res.nodes : 0
+          });
+          completed++;
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
       }
+
       if (seq === fullGameSequence) {
-        $('aiAnalysisProgress').textContent = completed === positions.length
-          ? fmtText('analysisFullDone', { count: completed })
-          : fmtText('analysisFullStopped', { count: completed });
+        // 由相鄰局面的勝負率落差計算每手的損失與精準度（Lichess 公式）
+        const accs = { 1: [], 2: [] };
+        for (let i = 0; i < moveLog.length && i + 1 < evals.length; i++) {
+          const position = positions[i];
+          const mover = position.turn;
+          const wrBefore = (mover === RED ? evals[i].wrRed : 1 - evals[i].wrRed) * 100;
+          const wrAfter = (mover === RED ? evals[i + 1].wrRed : 1 - evals[i + 1].wrRed) * 100;
+          const loss = Math.max(0, wrBefore - wrAfter);
+          const acc = accuracyFromLoss(loss);
+          accs[mover].push(acc);
+          fullGameResults.push({
+            moveNumber: i + 1, color: mover, playedMove: position.playedMove,
+            bestMove: evals[i].bestMove, loss,
+            acc,
+            categoryKey: classifyMoveLoss(loss),
+            wrRed: evals[i + 1].wrRed
+          });
+        }
+        const mean = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+        fullGameAccuracy = { red: mean(accs[RED]), black: mean(accs[BLK]) };
+        selectedFullGameIndex = fullGameResults.length ? fullGameResults.length - 1 : -1;
+        $('aiAnalysisProgress').textContent = completed === total
+          ? fmtText('analysisFullDone', { count: moveLog.length })
+          : fmtText('analysisFullStopped', { count: fullGameResults.length });
       }
     } catch (error) {
       if (seq === fullGameSequence) {
@@ -848,6 +1195,7 @@
     const completed = fullGameResults.length;
     fullGameSequence++;
     fullGameBusy = false;
+    if (BRIDGE) BRIDGE.cancelAll();
     $('aiAnalysisProgress').textContent = fmtText('analysisFullStopped', { count: completed });
     renderAIAnalysis();
     update();
@@ -856,6 +1204,19 @@
   function renderGameAnalysisList() {
     const list = $('gameAnalysisMoves');
     list.replaceChildren();
+    // 精準度摘要
+    const accEl = $('analysisAccSummary');
+    if (accEl) {
+      if (fullGameAccuracy && (fullGameAccuracy.red != null || fullGameAccuracy.black != null)) {
+        accEl.textContent = say('accuracyRed') + '：' +
+          (fullGameAccuracy.red != null ? fullGameAccuracy.red.toFixed(1) + '%' : '—') +
+          '　·　' + say('accuracyBlack') + '：' +
+          (fullGameAccuracy.black != null ? fullGameAccuracy.black.toFixed(1) + '%' : '—') +
+          '。' + say('accuracyNote');
+      } else {
+        accEl.textContent = '';
+      }
+    }
     fullGameResults.forEach((item, index) => {
       const li = document.createElement('li');
       const button = document.createElement('button');
@@ -863,13 +1224,34 @@
       button.dataset.gameAnalysisIndex = String(index);
       button.setAttribute('aria-pressed', String(selectedFullGameIndex === index));
       const player = item.color === RED ? say('red') : say('black');
-      const played = moveLabel(item.playedMove);
-      const best = item.bestMove == null ? '—' : moveLabel(item.bestMove);
+      const playedZh = chineseMoveFromLog(item.moveNumber);
+      const played = playedZh || moveLabel(item.playedMove);
+      const best = item.bestMove == null ? '—'
+        : (chineseMoveOnBoard(item.color, item.bestMove.from, item.bestMove.to, item.moveNumber) || moveLabel(item.bestMove));
       button.textContent = fmtText('analysisMove', { n: item.moveNumber }) + ' · ' + player + ' ' + played +
-        ' → ' + best + ' · ' + item.loss.toFixed(1) + 'pp · ' + say(item.categoryKey);
+        ' → ' + best + ' · ' + item.loss.toFixed(1) + 'pp · ' + (item.acc != null ? item.acc.toFixed(0) + '% · ' : '') + say(item.categoryKey);
       li.appendChild(button);
       list.appendChild(li);
     });
+  }
+
+  // 第 n 手（1-based）行棋前的棋盤；用於中文著法計算
+  function boardBeforeMove(n) {
+    let bd = START.slice();
+    for (let i = 0; i < n - 1 && i < moveLog.length; i++) {
+      const m = moveLog[i];
+      bd[m.to] = bd[m.from];
+      bd[m.from] = 0;
+    }
+    return bd;
+  }
+  function chineseMoveFromLog(n) {
+    if (n < 1 || n > moveLog.length) return '';
+    const m = moveLog[n - 1];
+    return chineseMove(boardBeforeMove(n), m.c, m.from, m.to);
+  }
+  function chineseMoveOnBoard(color, from, to, n) {
+    return chineseMove(boardBeforeMove(n), color, from, to);
   }
 
   function drawAnalysisChart() {
@@ -897,15 +1279,28 @@
     });
     const xAt = i => left + (fullGameResults.length <= 1 ? plotW / 2 : i / (fullGameResults.length - 1) * plotW);
     const yAt = v => top + (100 - v) / 100 * plotH;
+    const midY = yAt(50);
+    // 勝負率區域著色：紅優區與黑優區
+    const pts = fullGameResults.map((item, i) => ({ x: xAt(i), y: yAt(item.wrRed * 100) }));
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const avg = (a.y + b.y) / 2;
+      g.beginPath();
+      g.moveTo(a.x, midY); g.lineTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, midY);
+      g.closePath();
+      g.fillStyle = avg < midY ? 'rgba(179,38,30,.14)' : 'rgba(30,34,40,.16)';
+      g.fill();
+    }
+    // 50% 中線
+    g.strokeStyle = 'rgba(120,120,120,.5)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(left, midY); g.lineTo(cssWidth - right, midY); g.stroke();
+    // 紅方期望勝負率曲線
     g.strokeStyle = '#b3261e'; g.lineWidth = 2; g.beginPath();
-    fullGameResults.forEach((item, i) => {
-      const x = xAt(i), y = yAt(item.wrRed * 100);
-      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    });
+    pts.forEach((p, i) => { if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); });
     g.stroke();
-    fullGameResults.forEach((item, i) => {
-      const x = xAt(i), y = yAt(item.wrRed * 100);
-      g.beginPath(); g.arc(x, y, selectedFullGameIndex === i ? 4 : 2.5, 0, Math.PI * 2);
+    pts.forEach((p, i) => {
+      g.beginPath(); g.arc(p.x, p.y, selectedFullGameIndex === i ? 4 : 2.5, 0, Math.PI * 2);
       g.fillStyle = selectedFullGameIndex === i ? '#2f5d50' : '#b3261e'; g.fill();
     });
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
@@ -1457,6 +1852,7 @@
   $('stopFullGameBtn').onclick = stopFullGameAnalysis;
   $('clearAnalysisBtn').onclick = clearAIAnalysis;
   $('analysisDepth').onchange = () => { clearAIAnalysis(); };
+  if ($('analysisEngine')) $('analysisEngine').onchange = () => { clearAIAnalysis(); };
   $('aiAnalysisMoves').addEventListener('click', e => {
     const button = e.target.closest ? e.target.closest('button[data-analysis-index]') : null;
     if (!button || !aiAnalysisResult || aiAnalysisResult.error) return;
@@ -1511,6 +1907,7 @@
     START, legalMoves, legalMovesForPiece, genPieceMoves, attacked, kingAttacked, kingPos,
     search, qsearch, evalBoard, posKey, codeOf, colorOf, typeOf, opp,
     moveLabel, winrateFromEval, MATE,
+    geo: () => ({ padX, padY, cell, x: cv.getBoundingClientRect().left, y: cv.getBoundingClientRect().top }),
     state: () => ({ board: board.slice(), turn, moveLog: moveLog.slice(), phase, caps, capsV, lastMove, selected, legalTargets })
   };
 
