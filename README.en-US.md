@@ -6,10 +6,17 @@ A browser Xiangqi (Chinese chess) game with Traditional Chinese as the default i
 
 ## About
 
-The whole game lives in a single web page ([index.html](./index.html)). Every computer level and the analysis feature run entirely in your browser — no model downloads, no engine downloads and no remote AI inference service.
+The game runs entirely in your browser — every computer level and the analysis feature run locally, with no model downloads, no engine downloads and no remote AI inference service.
 
 - **Repository:** https://github.com/s230127-lab/Xiangqi-online
-- **Main game file:** [index.html](./index.html)
+- **Main game page:** [index.html](./index.html)
+
+File layout:
+
+- [index.html](./index.html): page structure and styles.
+- [xiangqi-i18n.js](./xiangqi-i18n.js): Traditional Chinese / English interface strings.
+- [xiangqi-engine.js](./xiangqi-engine.js): Xiangqi rules engine (move generation, check detection, evaluation and alpha-beta search).
+- [xiangqi-app.js](./xiangqi-app.js): game flow, interface and board rendering.
 
 The interface and features follow the design of the Go project [weiqi_online](https://github.com/s230127-lab/weiqi_online) in the same account; this project intentionally has no leaderboard and no Google sign-in.
 
@@ -67,7 +74,7 @@ Open `index.html` to play (or use GitHub Pages). Recent versions of Chrome, Edge
 
 ## Technical notes
 
-- A single [index.html](./index.html) contains all HTML, CSS and JavaScript.
+- The page consists of [index.html](./index.html) plus three JavaScript modules (interface strings, rules engine, game flow), loaded as plain script tags with no build step.
 - The board is drawn with Canvas, with a responsive layout, light/dark appearance and touch support.
 - Interface languages: Traditional Chinese / English; the choice is stored in the browser's localStorage.
 - [Chart.js](https://www.chartjs.org/) (CDN) draws the captured-value chart and the win-rate trend chart.

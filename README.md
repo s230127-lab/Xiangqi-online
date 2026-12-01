@@ -6,10 +6,17 @@
 
 ## 專案簡介
 
-本專案是一個以單一網頁（[index.html](./index.html)）為核心的象棋遊戲。所有電腦等級與分析功能都在瀏覽器內運算，不需要下載任何模型或引擎，也不使用任何遠端 AI 推論服務。
+本專案是一個以瀏覽器網頁為核心的象棋遊戲。所有電腦等級與分析功能都在瀏覽器內運算，不需要下載任何模型或引擎，也不使用任何遠端 AI 推論服務。
 
 - **GitHub 儲存庫：** https://github.com/s230127-lab/Xiangqi-online
 - **主要遊戲程式：** [index.html](./index.html)
+
+檔案結構：
+
+- [index.html](./index.html)：頁面結構與樣式。
+- [xiangqi-i18n.js](./xiangqi-i18n.js)：繁體中文／英文介面文字。
+- [xiangqi-engine.js](./xiangqi-engine.js)：象棋規則引擎（走子生成、將軍偵測、評估與 Alpha-Beta 搜索）。
+- [xiangqi-app.js](./xiangqi-app.js)：遊戲流程、介面與棋盤繪製。
 
 本專案介面與功能設計參考同一帳號的圍棋專案 [weiqi_online](https://github.com/s230127-lab/weiqi_online)；本專案不含排行榜及 Google 登入功能。
 
@@ -67,7 +74,7 @@
 
 ## 技術說明
 
-- 單一 [index.html](./index.html) 包含全部 HTML、CSS 與 JavaScript。
+- 頁面由 [index.html](./index.html) 與三個 JavaScript 模組組成（介面文字、規則引擎、遊戲流程），以普通 script 載入，不需建置工具。
 - 棋盤以 Canvas 繪製，支援流動版面、深淺色外觀及觸控操作。
 - 介面語言：繁體中文／English，設定會保存在瀏覽器的 localStorage。
 - [Chart.js](https://www.chartjs.org/)（CDN）用於終局吃子得分圖表及整盤勝率走勢圖。
